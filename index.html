@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EduFat - Sistema de Gestão Educacional</title>
+    <script src="https://unpkg.com/react@17/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@17/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const EduControl = () => {
+          const [currentView, setCurrentView] = useState('dashboard');
+          const [educadores, setEducadores] = useState([]);
+          const [gradeAulas, setGradeAulas] = useState([]);
+          const [calendario, setCalendario] = useState({});
+          const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
+          const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+
+          // Estados para formulários
+          const [educadorForm, setEducadorForm] = useState({ nome: '', valorHora: '' });
+          const [aulaForm, setAulaForm] = useState({ 
+            diaSemana: '', educadorId: '', horaInicial: '', horaFinal: '' 
+          });
+          const [editingEducador, setEditingEducador] = useState(null);
+          const [editingAula, setEditingAula] = useState(null);
+
+          // Dados de exemplo para feriados
+          const feriados = {
+            2024: [
+              { data: '2024-01-01', nome: 'Confraternização Universal' },
+              { data: '2024-02-12', nome: 'Carnaval' },
+              { data: '2024-04-21', nome: 'Tiradentes' },
+              { data: '2024-05-01', nome: 'Dia do Trabalho' },
+              { data: '2024-09-07', nome: 'Independência do Brasil' },
+              { data: '2024-10-12', nome: 'Nossa Senhora Aparecida' },
+              { data: '2024-11-02', nome: 'Finados' },
+              { data: '2024-11-15', nome: 'Proclamação da República' },
+              { data: '2024-12-25', nome: 'Natal' }
+            ],
+            2025: [
+              { data: '2025-01-01', nome: 'Confraternização Universal' },
+              { data: '2025-04-21', nome: 'Tiradentes' },
+              { data: '2025-05-01', nome: 'Dia do Trabalho' },
+              { data: '2025-09-07', nome: 'Independência do Brasil' },
+              { data: '2025-10-12', nome: 'Nossa Senhora Aparecida' },
+              { data: '2025-11-02', nome: 'Finados' },
+              { data: '2025-11-15', nome: 'Proclamação da República' },
+              { data: '2025-12-25', nome: 'Natal' }
+            ]
+          };
+
+          const diasSemana = [
+            { id: 1, nome: 'Segunda-feira' },
+            { id: 2, nome: 'Terça-feira' },
+            { id: 3, nome: 'Quarta-feira' },
+            { id: 4, nome: 'Quinta-feira' },
+            { id: 5, nome: 'Sexta-feira' },
+            { id: 6, nome: 'Sábado' }
+          ];
+
+          const meses = [
+            'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+            'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+          ];
+
+          // Carrega dados do localStorage com migração automática
+          useEffect(() => {
+            // Primeiro tenta carregar como eduFatData
+            let dadosSalvos = localStorage.getItem('eduFatData');
+            
+            // Se não encontrar, tenta migrar do educontrolData
+            if (!dadosSalvos) {
+              const dadosAntigos = localStorage.getItem('educontrolData');
+              if (dadosAntigos) {
+                localStorage.setItem('eduFatData', dadosAntigos);
+                dadosSalvos = dadosAntigos;
+                console.log('✅ Dados migrados do Educontrol para EduFat!');
+              }
+            }
+            
+            if (dadosSalvos) {
+              try {
+                const dados = JSON.parse(dadosSalvos);
+                setEducadores(dados.educadores || []);
+                setGradeAulas(dados.gradeAulas || []);
+                setCalendario(dados.calendario || {});
+              } catch (error) {
+                console.error('Erro ao carregar dados:', error);
+              }
+            }
+          }, []);
+
+          // Salva dados no localStorage
+          useEffect(() => {
+            const dados = {
+              educadores,
+              gradeAulas,
+              calendario
+            };
+            localStorage.setItem('eduFatData', JSON.stringify(dados));
+          }, [educadores, gradeAulas, calendario]);
+
+          // Função para adicionar horas
+          const adicionarHoras = (hora, horas) => {
+            const [h, m] = hora.split(':').map(Number);
+            const novaHora = h + horas;
+            return `${novaHora.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+          };
+
+          // Gerenciamento de Educadores
+          const adicionarEducador = () => {
+            if (!educadorForm.nome || !educadorForm.valorHora) return;
+            
+            const novoEducador = {
+              id: Date.now(),
+              nome: educadorForm.nome,
+              valorHora: parseFloat(educadorForm.valorHora)
+            };
+            
+            setEducadores([...educadores, novoEducador]);
+            setEducadorForm({ nome: '', valorHora: '' });
+          };
+
+          const editarEducador = (educador) => {
+            setEditingEducador(educador.id);
+            setEducadorForm({ nome: educador.nome, valorHora: educador.valorHora });
+          };
+
+          const salvarEdicaoEducador = () => {
+            setEducadores(educadores.map(edu => 
+              edu.id === editingEducador 
+                ? { ...edu, nome: educadorForm.nome, valorHora: parseFloat(educadorForm.valorHora) }
+                : edu
+            ));
+            setEditingEducador(null);
+            setEducadorForm({ nome: '', valorHora: '' });
+          };
+
+          const excluirEducador = (id) => {
+            if (confirm('Tem certeza que deseja excluir este educador?')) {
+              setEducadores(educadores.filter(edu => edu.id !== id));
+            }
+          };
+
+          // Gerenciamento de Grade de Aulas
+          const adicionarAula = () => {
+            if (!aulaForm.diaSemana || !aulaForm.educadorId || !aulaForm.horaInicial) return;
+            
+            const horaFinal = aulaForm.horaFinal || adicionarHoras(aulaForm.horaInicial, 2);
+            
+            const novaAula = {
+              id: Date.now(),
+              diaSemana: parseInt(aulaForm.diaSemana),
+              educadorId: parseInt(aulaForm.educadorId),
+              horaInicial: aulaForm.horaInicial,
+              horaFinal: horaFinal
+            };
+            
+            setGradeAulas([...gradeAulas, novaAula]);
+            setAulaForm({ diaSemana: '', educadorId: '', horaInicial: '', horaFinal: '' });
+          };
+
+          const editarAula = (aula) => {
+            setEditingAula(aula.id);
+            setAulaForm({
+              diaSemana: aula.diaSemana,
+              educadorId: aula.educadorId,
+              horaInicial: aula.horaInicial,
+              horaFinal: aula.horaFinal
+            });
+          };
+
+          const salvarEdicaoAula = () => {
+            const horaFinal = aulaForm.horaFinal || adicionarHoras(aulaForm.horaInicial, 2);
+            
+            setGradeAulas(gradeAulas.map(aula => 
+              aula.id === editingAula 
+                ? { 
+                    ...aula, 
+                    diaSemana: parseInt(aulaForm.diaSemana),
+                    educadorId: parseInt(aulaForm.educadorId),
+                    horaInicial: aulaForm.horaInicial,
+                    horaFinal: horaFinal
+                  }
+                : aula
+            ));
+            setEditingAula(null);
+            setAulaForm({ diaSemana: '', educadorId: '', horaInicial: '', horaFinal: '' });
+          };
+
+          const excluirAula = (id) => {
+            if (confirm('Tem certeza que deseja excluir esta aula da grade?')) {
+              setGradeAulas(gradeAulas.filter(aula => aula.id !== id));
+            }
+          };
+
+          // Geração de Calendário
+          const gerarCalendario = () => {
+            const chaveCalendario = `${selectedYear}-${selectedMonth}`;
+            
+            if (calendario[chaveCalendario]) {
+              if (!confirm(`Já existe um calendário para ${meses[selectedMonth]}/${selectedYear}. Deseja substituí-lo?`)) {
+                return;
+              }
+            }
+            
+            // Gera calendário do mês
+            const ultimoDia = new Date(selectedYear, selectedMonth + 1, 0);
+            const novoCalendario = [];
+            
+            for (let dia = 1; dia <= ultimoDia.getDate(); dia++) {
+              const dataAtual = new Date(selectedYear, selectedMonth, dia);
+              const diaSemana = dataAtual.getDay();
+              
+              // Verifica se é feriado
+              const dataStr = dataAtual.toISOString().split('T')[0];
+              const feriado = feriados[selectedYear]?.find(f => f.data === dataStr);
+              
+              if (feriado) {
+                novoCalendario.push({
+                  data: dataStr,
+                  aulas: [],
+                  feriado: feriado.nome
+                });
+                continue;
+              }
+              
+              // Pula domingo (dia 0)
+              if (diaSemana === 0) continue;
+              
+              // Busca aulas da grade para este dia da semana
+              const aulasParaEsseDia = gradeAulas.filter(aula => aula.diaSemana === diaSemana);
+              
+              novoCalendario.push({
+                data: dataStr,
+                aulas: aulasParaEsseDia,
+                feriado: null
+              });
+            }
+            
+            setCalendario({
+              ...calendario,
+              [chaveCalendario]: novoCalendario
+            });
+            
+            alert('Calendário gerado com sucesso!');
+          };
+
+          // Cálculo de totalizações
+          const calcularTotalizacao = () => {
+            const chaveCalendario = `${selectedYear}-${selectedMonth}`;
+            const calendarioMes = calendario[chaveCalendario] || [];
+            
+            let totalGeral = {
+              aulasRealizadas: 0,
+              valorTotal: 0
+            };
+            
+            let totaisPorEducador = {};
+            
+            calendarioMes.forEach(dia => {
+              if (!dia.feriado) {
+                dia.aulas.forEach(aula => {
+                  const educador = educadores.find(e => e.id === aula.educadorId);
+                  if (!educador) return;
+                  
+                  const horasAula = calcularHorasAula(aula.horaInicial, aula.horaFinal);
+                  const valorAula = horasAula * educador.valorHora;
+                  
+                  if (!totaisPorEducador[educador.id]) {
+                    totaisPorEducador[educador.id] = {
+                      nome: educador.nome,
+                      aulasRealizadas: 0,
+                      valorTotal: 0
+                    };
+                  }
+                  
+                  totalGeral.aulasRealizadas++;
+                  totalGeral.valorTotal += valorAula;
+                  totaisPorEducador[educador.id].aulasRealizadas++;
+                  totaisPorEducador[educador.id].valorTotal += valorAula;
+                });
+              }
+            });
+            
+            return { totalGeral, totaisPorEducador };
+          };
+
+          const calcularHorasAula = (horaInicial, horaFinal) => {
+            const [hIni, mIni] = horaInicial.split(':').map(Number);
+            const [hFim, mFim] = horaFinal.split(':').map(Number);
+            
+            const minutosIni = hIni * 60 + mIni;
+            const minutosFim = hFim * 60 + mFim;
+            
+            return (minutosFim - minutosIni) / 60;
+          };
+
+          // Sistema de Backup
+          const fazerBackup = () => {
+            const dados = {
+              educadores,
+              gradeAulas,
+              calendario,
+              timestamp: new Date().toISOString()
+            };
+            
+            const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `edufat-backup-${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+          };
+
+          const restaurarBackup = (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = (e) => {
+              try {
+                const dados = JSON.parse(e.target.result);
+                if (confirm('Tem certeza que deseja restaurar o backup? Todos os dados atuais serão substituídos.')) {
+                  setEducadores(dados.educadores || []);
+                  setGradeAulas(dados.gradeAulas || []);
+                  setCalendario(dados.calendario || {});
+                  alert('Backup restaurado com sucesso!');
+                }
+              } catch (error) {
+                alert('Erro ao restaurar backup. Verifique se o arquivo está correto.');
+              }
+            };
+            reader.readAsText(file);
+          };
+
+          const inicializarBase = () => {
+            if (confirm('Tem certeza que deseja inicializar a base de dados? Todos os dados serão perdidos.')) {
+              setEducadores([]);
+              setGradeAulas([]);
+              setCalendario({});
+              localStorage.removeItem('eduFatData');
+              alert('Base de dados inicializada com sucesso!');
+            }
+          };
+
+          // Renderização das views
+          const renderDashboard = () => {
+            const { totalGeral, totaisPorEducador } = calcularTotalizacao();
+            
+            return (
+              <div className="space-y-6">
+                <h2 className="text-2xl font-bold text-gray-800">Dashboard - {meses[selectedMonth]} {selectedYear}</h2>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="bg-green-50 p-6 rounded-lg border border-green-200">
+                    <h3 className="text-lg font-semibold text-green-800 mb-2">Aulas Realizadas</h3>
+                    <p className="text-3xl font-bold text-green-600">{totalGeral.aulasRealizadas}</p>
+                  </div>
+                  
+                  <div className="bg-blue-50 p-6 rounded-lg border border-blue-200">
+                    <h3 className="text-lg font-semibold text-blue-800 mb-2">Total a Pagar</h3>
+                    <p className="text-3xl font-bold text-blue-600">R$ {totalGeral.valorTotal.toFixed(2)}</p>
+                  </div>
+                </div>
+                
+                {Object.keys(totaisPorEducador).length > 0 && (
+                  <div className="bg-white rounded-lg shadow-sm border p-6">
+                    <h3 className="text-xl font-semibold mb-4">Totais por Educador</h3>
+                    <div className="overflow-x-auto">
+                      <table className="w-full table-auto">
+                        <thead>
+                          <tr className="border-b">
+                            <th className="text-left p-2">Educador</th>
+                            <th className="text-center p-2">Aulas</th>
+                            <th className="text-right p-2">Total (R$)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {Object.values(totaisPorEducador).map((total, index) => (
+                            <tr key={index} className="border-b">
+                              <td className="p-2 font-medium">{total.nome}</td>
+                              <td className="p-2 text-center text-green-600">{total.aulasRealizadas}</td>
+                              <td className="p-2 text-right font-semibold">R$ {total.valorTotal.toFixed(2)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          };
+
+          return (
+            <div className="min-h-screen bg-gray-50">
+              {/* Header */}
+              <header className="bg-white shadow-sm border-b">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                  <div className="flex justify-between items-center py-4">
+                    <h1 className="text-2xl font-bold text-blue-600">EduFat</h1>
+                    <div className="flex items-center gap-4">
+                      <select
+                        value={selectedMonth}
+                        onChange={(e) => setSelectedMonth(parseInt(e.target.value))}
+                        className="px-3 py-1 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500"
+                      >
+                        {meses.map((mes, index) => (
+                          <option key={index} value={index}>{mes}</option>
+                        ))}
+                      </select>
+                      
+                      <select
+                        value={selectedYear}
+                        onChange={(e) => setSelectedYear(parseInt(e.target.value))}
+                        className="px-3 py-1 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="2024">2024</option>
+                        <option value="2025">2025</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </header>
+
+              {/* Navigation */}
+              <nav className="bg-white shadow-sm border-b">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                  <div className="flex overflow-x-auto">
+                    {[
+                      { id: 'dashboard', label: 'Dashboard' },
+                      { id: 'educadores', label: 'Educadores' },
+                      { id: 'grade', label: 'Grade de Aulas' },
+                      { id: 'calendario', label: 'Calendário' },
+                      { id: 'config', label: 'Configurações' }
+                    ].map((item) => (
+                      <button
+                        key={item.id}
+                        onClick={() => setCurrentView(item.id)}
+                        className={`flex items-center gap-2 px-4 py-3 border-b-2 whitespace-nowrap ${
+                          currentView === item.id
+                            ? 'border-blue-500 text-blue-600 bg-blue-50'
+                            : 'border-transparent text-gray-600 hover:text-gray-800 hover:bg-gray-50'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </nav>
+
+              {/* Main Content */}
+              <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                {currentView === 'dashboard' && renderDashboard()}
+                
+                {currentView === 'educadores' && (
+                  <div className="space-y-6">
+                    <h2 className="text-2xl font-bold text-gray-800">Gerenciar Educadores</h2>
+                    
+                    <div className="bg-white rounded-lg shadow-sm border p-6">
+                      <h3 className="text-lg font-semibold mb-4">
+                        {editingEducador ? 'Editar Educador' : 'Novo Educador'}
+                      </h3>
+                      
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                        <input
+                          type="text"
+                          placeholder="Nome do educador"
+                          value={educadorForm.nome}
+                          onChange={(e) => setEducadorForm({...educadorForm, nome: e.target.value})}
+                          className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                        />
+                        <input
+                          type="number"
+                          step="0.01"
+                          placeholder="Valor por hora"
+                          value={educadorForm.valorHora}
+                          onChange={(e) => setEducadorForm({...educadorForm, valorHora: e.target.value})}
+                          className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                        />
+                        <div className="flex gap-2">
+                          {editingEducador ? (
+                            <>
+                              <button
+                                onClick={salvarEdicaoEducador}
+                                className="flex-1 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700"
+                              >
+                                Salvar
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setEditingEducador(null);
+                                  setEducadorForm({ nome: '', valorHora: '' });
+                                }}
+                                className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                              >
+                                Cancelar
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              onClick={adicionarEducador}
+                              className="flex-1 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
+                            >
+                              Adicionar
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    
+                    <div className="bg-white rounded-lg shadow-sm border">
+                      <div className="p-6">
+                        <h3 className="text-lg font-semibold mb-4">Educadores Cadastrados</h3>
+                        
+                        {educadores.length === 0 ? (
+                          <p className="text-gray-500 text-center py-8">Nenhum educador cadastrado</p>
+                        ) : (
+                          <div className="overflow-x-auto">
+                            <table className="w-full table-auto">
+                              <thead>
+                                <tr className="border-b">
+                                  <th className="text-left p-2">Nome</th>
+                                  <th className="text-center p-2">Valor/Hora</th>
+                                  <th className="text-center p-2">Ações</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {educadores.map((educador) => (
+                                  <tr key={educador.id} className="border-b">
+                                    <td className="p-2 font-medium">{educador.nome}</td>
+                                    <td className="p-2 text-center">R$ {educador.valorHora.toFixed(2)}</td>
+                                    <td className="p-2 text-center">
+                                      <div className="flex justify-center gap-2">
+                                        <button
+                                          onClick={() => editarEducador(educador)}
+                                          className="px-3 py-1 text-sm bg-blue-100 text-blue-700 rounded hover:bg-blue-200"
+                                        >
+                                          Editar
+                                        </button>
+                                        <button
+                                          onClick={() => excluirEducador(educador.id)}
+                                          className="px-3 py-1 text-sm bg-red-100 text-red-700 rounded hover:bg-red-200"
+                                        >
+                                          Excluir
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {currentView === 'config' && (
+                  <div className="space-y-6">
+                    <h2 className="text-2xl font-bold text-gray-800">Configurações</h2>
+                    
+                    <div className="bg-white rounded-lg shadow-sm border p-6">
+                      <h3 className="text-lg font-semibold mb-4">Backup e Restauração</h3>
+                      
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <button
+                          onClick={fazerBackup}
+                          className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700"
+                        >
+                          Fazer Backup
+                        </button>
+                        
+                        <label className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 text-center cursor-pointer">
+                          Restaurar Backup
+                          <input
+                            type="file"
+                            accept=".json"
+                            onChange={restaurarBackup}
+                            className="hidden"
+                          />
+                        </label>
+                        
+                        <button
+                          onClick={inicializarBase}
+                          className="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700"
+                        >
+                          Inicializar Base
+                        </button>
+                      </div>
+                      
+                      <div className="mt-4 p-4 bg-gray-50 rounded-lg">
+                        <p className="text-sm text-gray-600">
+                          <strong>Backup:</strong> Faz o download de todos os dados.<br/>
+                          <strong>Restaurar:</strong> Substitui os dados pelo backup.<br/>
+                          <strong>Inicializar:</strong> Remove todos os dados.
+                        </p>
+                      </div>
+                    </div>
+                    
+                    <div className="bg-white rounded-lg shadow-sm border p-6">
+                      <h3 className="text-lg font-semibold mb-4 text-green-600">✅ Sistema Funcionando!</h3>
+                      <p className="text-gray-600">
+                        EduFat carregado com sucesso no novo repositório!<br/>
+                        Migração automática de dados funcionando.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </main>
+            </div>
+          );
+        };
+
+        ReactDOM.render(React.createElement(EduControl), document.getElementById('root'));
+    </script>
+</body>
+</html>
